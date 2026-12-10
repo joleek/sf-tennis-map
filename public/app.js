@@ -141,8 +141,9 @@ function popupContent(court, counts, time) {
 
   const stats = create('div', 'popup-stats');
   const bookable = create('div');
-  bookable.append(countBadge(counts.bookable, counts.bookable > 0 ? 'bookable' : 'unknown'),
-    time ? 'Bookable at this start time' : 'Reservable courts');
+  const bookingCount = time ? (counts.bookable ?? '–') + '/' + court.reservable : counts.bookable;
+  bookable.append(countBadge(bookingCount, counts.bookable > 0 ? 'bookable' : 'unknown'),
+    time ? ' Bookable at this start time' : 'Reservable courts');
   const walkup = create('div');
   walkup.append(countBadge(counts.walkup, counts.walkup > 0 ? 'walkup' : 'unknown'),
     counts.hasWalkupSchedule ? 'Scheduled for walk-up' : 'Designated walk-up');
