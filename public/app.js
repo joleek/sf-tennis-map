@@ -332,7 +332,7 @@ function selectTime() {
 }
 
 try {
-  const response = await fetch('/courts.json');
+  const response = await fetch(new URL('./courts.json', import.meta.url));
   if (!response.ok) throw new Error('Could not load the city directory.');
   courts = await response.json();
   fit(courts);
