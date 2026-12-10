@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#12392f">
+  <meta name="description" content="Find San Francisco public tennis courts, compare bookings, and see where to walk up.">
+  <title>SF Tennis Court Map</title>
+  <link rel="stylesheet" href="/vendor/leaflet.css">
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/vendor/leaflet.js" defer></script>
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="wordmark">
+      <span class="court-mark" aria-hidden="true"></span>
+      <div>
+        <h1>SF Tennis</h1>
+        <p>Public court map</p>
+      </div>
+    </div>
+    <a class="directory-link" href="https://recpark.sf.gov/1446/Tennis-Court-Directory" target="_blank" rel="noopener">SF Rec &amp; Park directory</a>
+  </header>
+
+  <main class="workspace">
+    <aside class="sidebar" aria-label="Court search and results">
+      <section class="controls" aria-labelledby="find-heading">
+        <h2 id="find-heading">Find a court</h2>
+        <label class="search-field">
+          <span class="search-icon" aria-hidden="true"></span>
+          <input id="search" type="search" aria-label="Search courts or neighborhoods" placeholder="Search courts or neighborhoods">
+        </label>
+
+        <fieldset class="mode-picker">
+          <legend class="visually-hidden">Court counts</legend>
+          <label><input type="radio" name="mode" value="browse" checked><span>All courts</span></label>
+          <label><input type="radio" name="mode" value="time"><span>By date &amp; time</span></label>
+        </fieldset>
+
+        <div id="time-controls" hidden>
+          <div class="date-time">
+            <label for="date">Date<input id="date" type="date" required></label>
+            <label for="time">Start time<select id="time" aria-describedby="status"></select></label>
+          </div>
+          <div class="time-scrubber">
+            <input id="time-slider" type="range" min="540" max="1320" step="30" value="540"
+              aria-label="Scrub start time" aria-valuetext="9:00 AM Pacific">
+            <div class="time-endpoints" aria-hidden="true"><span>9 AM</span><span>10 PM</span></div>
+          </div>
+          <div class="update-row">
+            <p id="status" aria-live="polite"></p>
+            <button id="refresh" type="button">Refresh</button>
+          </div>
+        </div>
+      </section>
+      <section class="results" aria-labelledby="results-heading">
+        <div class="results-header">
+          <h2 id="results-heading">Courts on map</h2>
+          <span id="result-count"></span>
+        </div>
+        <p id="empty" hidden></p>
+        <ul id="court-list" aria-label="Visible courts"></ul>
+      </section>
+    </aside>
+
+    <section class="map-panel" aria-label="San Francisco tennis court map">
+      <div id="map" aria-label="Pan and zoom to explore the courts"></div>
+      <button id="reset-map" class="map-reset" type="button">
+        <span class="fit-icon" aria-hidden="true"></span> City view
+      </button>
+      <div id="map-error" class="map-error" hidden>Map tiles are temporarily unavailable. Court pins and the list are still available.</div>
+      <div class="legend" aria-label="Map legend">
+        <div class="legend-item"><span class="swatch bookable" aria-hidden="true"></span><span id="booking-legend">Reservable</span></div>
+        <div class="legend-item"><span class="swatch walkup" aria-hidden="true"></span>Walk-up</div>
+        <div class="legend-item" id="unknown-legend" hidden><span class="swatch unknown" aria-hidden="true"></span>Unknown</div>
+        <div id="legend-note" class="legend-note">Walk-up counts show designated courts. First come, first served.</div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

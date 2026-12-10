@@ -1,0 +1,395 @@
+import { addDays, countAtTime, fetchSchedule, sfNow, timeLabel } from './availability.js';
+
+const element = id => document.getElementById(id);
+const dateInput = element('date');
+const timeInput = element('time');
+const timeSlider = element('time-slider');
+const searchInput = element('search');
+const list = element('court-list');
+const refreshButton = element('refresh');
+const locationRules = 'https://recpark.sf.gov/1887/Walk-Up-Tennis-Court-Rules';
+const goldmanBooking = 'https://app.courtreserve.com/Online/Reservations/Bookings/12465?sId=16819';
+const leaflet = window.L;
+const map = leaflet.map('map', { zoomControl: false, minZoom: 10, maxZoom: 19, zoomSnap: 0.25 });
+map.attributionControl.setPrefix(false);
+leaflet.control.zoom({ position: 'bottomright' }).addTo(map);
+
+const tiles = leaflet.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
+  className: 'basemap-tiles',
+  maxZoom: 19,
+}).addTo(map);
+let tileFailures = 0;
+tiles.on('loading', () => { tileFailures = 0; });
+tiles.on('tileerror', () => { tileFailures++; });
+tiles.on('load', () => { element('map-error').hidden = tileFailures === 0; });
+
+const markers = new Map();
+const schedules = new Map();
+let courts = [];
+let activeCourt = null;
+let mode = 'browse';
+let scheduleWindow;
+let pendingRefresh = false;
+let refreshedAt;
+const checkedTime = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'America/Los_Angeles', hour: 'numeric', minute: '2-digit',
+});
+let pendingFrame;
+
+const now = sfNow();
+const firstStart = Number(timeSlider.min);
+const lastStart = Number(timeSlider.max);
+const timeStep = Number(timeSlider.step);
+dateInput.min = now.date;
+dateInput.value = now.minute > lastStart ? addDays(now.date, 1) : now.date;
+const firstMinute = dateInput.value === now.date
+  ? Math.max(firstStart, Math.ceil(now.minute / timeStep) * timeStep)
+  : firstStart;
+for (let minute = firstStart; minute <= lastStart; minute += timeStep) {
+  timeInput.add(new Option(timeLabel(minute), String(minute)));
+}
+syncTimeControls(firstMinute);
+
+function syncTimeControls(minute) {
+  timeInput.value = String(minute);
+  timeSlider.value = String(minute);
+  timeSlider.setAttribute('aria-valuetext', timeLabel(minute) + ' Pacific');
+}
+
+function selectedTime() {
+  if (mode === 'browse' || !dateInput.validity.valid) return null;
+  const current = sfNow();
+  const date = dateInput.value;
+  const minute = timeSlider.valueAsNumber;
+  return {
+    date, minute,
+    past: date < current.date || (date === current.date && minute < current.minute),
+    outsideWindow: date > addDays(current.date, 7),
+    beforeRelease: date === addDays(current.date, 7) && current.minute < 8 * 60,
+  };
+}
+
+function availability(court, time) {
+  const { walkup, reservable } = court;
+  if (!time) return { bookable: reservable, walkup };
+  if (!reservable) return { bookable: 0, walkup };
+  if (time.past) return { bookable: 0, walkup, note: 'This start time has passed.' };
+  if (!court.recId) return { bookable: null, walkup, note: 'Sign in to CourtReserve to see Goldman’s availability.' };
+  if (time.outsideWindow) return { bookable: null, walkup, note: 'This date is outside the Rec booking window.' };
+
+  const schedule = schedules.get(court.id);
+  const day = schedule?.days?.get(time.date);
+  const counts = day ? countAtTime(day, time.minute, walkup) : { walkup };
+  if (time.beforeRelease) return { ...counts, bookable: 0, note: 'Seven-day bookings open at 8:00 AM Pacific.' };
+  if (day) return counts;
+  return {
+    bookable: null,
+    walkup,
+    note: pendingRefresh && schedule?.state !== 'error'
+      ? 'Checking Rec availability…'
+      : 'Rec availability is unavailable for this date.',
+  };
+}
+
+function create(tag, className, content) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (content !== undefined) node.textContent = content;
+  return node;
+}
+
+function countBadge(value, type) {
+  return create('span', 'count ' + type, value ?? '–');
+}
+
+function countLabel(counts, time) {
+  const label = time ? 'bookable' : 'reservable';
+  return (counts.bookable === null ? 'Booking availability unknown' : counts.bookable + ' ' + label)
+    + ', ' + counts.walkup + ' walk-up';
+}
+
+function badges(counts, compact, time) {
+  const node = create('span', 'counts');
+  node.setAttribute('aria-label', countLabel(counts, time));
+  if (!compact || counts.bookable !== 0 || counts.walkup === 0) {
+    node.append(countBadge(counts.bookable, counts.bookable > 0 ? 'bookable' : 'unknown'));
+  }
+  if (!compact || counts.walkup > 0) {
+    node.append(countBadge(counts.walkup, counts.walkup > 0 ? 'walkup' : 'unknown'));
+  }
+  return node;
+}
+
+function popupLink(url, label) {
+  const anchor = create('a', '', label);
+  anchor.href = url;
+  anchor.target = '_blank';
+  anchor.rel = 'noopener';
+  return anchor;
+}
+
+function popupContent(court, counts, time) {
+  const content = create('div');
+  content.append(create('h3', '', court.name), create('p', '', court.address + ' · ' + court.neighborhood));
+  if (time) {
+    const date = new Date(time.date + 'T12:00:00Z').toLocaleDateString('en-US', {
+      timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric',
+    });
+    content.append(create('p', '', date + ' · ' + timeLabel(time.minute) + ' Pacific'));
+  }
+
+  const stats = create('div', 'popup-stats');
+  const bookable = create('div');
+  bookable.append(countBadge(counts.bookable, counts.bookable > 0 ? 'bookable' : 'unknown'),
+    time ? 'Bookable at this start time' : 'Reservable courts');
+  const walkup = create('div');
+  walkup.append(countBadge(counts.walkup, counts.walkup > 0 ? 'walkup' : 'unknown'),
+    counts.hasWalkupSchedule ? 'Scheduled for walk-up' : 'Designated walk-up');
+  stats.append(bookable, walkup);
+  content.append(stats);
+
+  if (counts.booked > 0) content.append(create('p', '', counts.booked + ' already reserved at this time.'));
+  if (counts.note) content.append(create('p', '', counts.note));
+  content.append(create('p', '', [
+    court.lights ? 'Lights' : 'No lights',
+    court.restrooms ? 'Restrooms' : 'No restrooms',
+  ].join(' · ')));
+
+  const links = create('div', 'popup-links');
+  if (court.recId) links.append(popupLink(court.bookingUrl, 'Book on Rec'));
+  else if (court.bookingUrl) links.append(popupLink(goldmanBooking, 'Check CourtReserve'));
+  if (court.walkup) links.append(popupLink(locationRules, 'Walk-up rules'));
+  links.append(popupLink(court.facilityUrl, 'Facility details'));
+  content.append(links);
+  return content;
+}
+
+function fit(courtSet) {
+  if (!courtSet.length) return;
+  if (courtSet.length === 1) {
+    map.setView([courtSet[0].lat, courtSet[0].lng], 15);
+    return;
+  }
+  const compact = map.getSize().x < 600;
+  map.fitBounds(courtSet.map(court => [court.lat, court.lng]), {
+    paddingTopLeft: compact ? [27, 33] : [48, 32],
+    paddingBottomRight: compact ? [26, 58] : [48, 56],
+    maxZoom: 15,
+  });
+}
+
+function matchesSearch(court) {
+  const query = searchInput.value.trim().toLowerCase();
+  return [court.name, court.address, court.neighborhood].some(field => field.toLowerCase().includes(query));
+}
+
+function showCourt(court) {
+  const marker = markers.get(court.id).marker;
+  if (map.getZoom() < 15) map.setView(marker.getLatLng(), 15);
+  else map.panTo(marker.getLatLng());
+  marker.openPopup();
+  if (map.getSize().x < 600) element('map').scrollIntoView({ block: 'nearest' });
+}
+
+function renderStatus(time) {
+  if (mode === 'browse') return;
+  let message = 'Times are Pacific.';
+  if (!time) message = 'Choose a date to see booking availability.';
+  else if (time.past) message = 'This start time has passed.';
+  else if (time.outsideWindow) message = 'Outside the seven-day Rec booking window.';
+  else if (time.beforeRelease) message = 'Seven-day bookings open at 8:00 AM Pacific.';
+  else if (pendingRefresh) message = 'Checking Rec schedules…';
+  else if (refreshedAt) {
+    const failed = courts.filter(court => court.recId && !schedules.get(court.id)?.days?.has(time.date)).length;
+    const stamp = checkedTime.format(refreshedAt);
+    message = failed ? 'Rec schedules unavailable at ' + failed + ' locations.' : 'Rec checked at ' + stamp + ' Pacific.';
+  }
+  if (element('status').textContent !== message) element('status').textContent = message;
+}
+
+function render() {
+  pendingFrame = undefined;
+  const time = selectedTime();
+  const bounds = map.getBounds();
+  const visible = [];
+  for (const court of courts) {
+    const { marker } = markers.get(court.id);
+    if (!matchesSearch(court)) {
+      if (map.hasLayer(marker)) marker.remove();
+      continue;
+    }
+    const counts = availability(court, time);
+    const record = markers.get(court.id);
+    const key = [counts.bookable, counts.walkup, Boolean(time), court.id === activeCourt].join('/');
+    if (record.key !== key) {
+      record.key = key;
+      const markerBadges = badges(counts, true, time);
+      const pinWidth = 4 + markerBadges.childElementCount * 22 + (counts.bookable >= 10 ? 3 : 0);
+      marker.setIcon(leaflet.divIcon({
+        className: 'court-pin' + (activeCourt === court.id ? ' selected' : ''),
+        html: markerBadges,
+        iconSize: [pinWidth, 28],
+        iconAnchor: [pinWidth / 2, 27],
+        popupAnchor: [0, -27],
+      }));
+    }
+    if (!map.hasLayer(marker)) marker.addTo(map);
+    marker.getElement()?.setAttribute('aria-label', court.name + ', ' + countLabel(counts, time));
+    if (marker.isPopupOpen()) {
+      const popupKey = [key, counts.booked, counts.note, counts.hasWalkupSchedule, time?.date, time?.minute].join('/');
+      if (record.popupKey !== popupKey) {
+        record.popupKey = popupKey;
+        marker.setPopupContent(popupContent(court, counts, time));
+      }
+    }
+    if (bounds.contains(marker.getLatLng())) visible.push({ court, counts });
+  }
+
+  if (time) visible.sort((a, b) => (b.counts.bookable ?? 0) - (a.counts.bookable ?? 0)
+    || b.counts.walkup - a.counts.walkup || a.court.name.localeCompare(b.court.name));
+  const focusedId = list.contains(document.activeElement) ? document.activeElement.dataset.court : null;
+  list.replaceChildren(...visible.map(({ court, counts }) => {
+    const button = create('button', 'court-row');
+    button.type = 'button';
+    button.dataset.court = court.id;
+    button.setAttribute('aria-label', court.name + ', ' + countLabel(counts, time));
+    if (court.id === activeCourt) button.setAttribute('aria-current', 'true');
+    const details = create('span');
+    details.append(create('span', 'court-name', court.name), create('span', 'court-area', court.neighborhood));
+    button.append(details, badges(counts, false, time));
+    const row = create('li');
+    row.append(button);
+    return row;
+  }));
+  if (focusedId) list.querySelector('[data-court="' + focusedId + '"]')?.focus({ preventScroll: true });
+
+  const siteCount = visible.length;
+  const total = visible.reduce((sum, { court }) => sum + court.total, 0);
+  const siteLabel = siteCount + (siteCount === 1 ? ' location' : ' locations');
+  element('results-heading').textContent = time ? siteLabel + ' on map' : 'Courts on map';
+  if (time) {
+    const bookable = visible.reduce((sum, { counts }) => sum + (counts.bookable ?? 0), 0);
+    const walkup = visible.reduce((sum, { counts }) => sum + counts.walkup, 0);
+    element('result-count').textContent = bookable + ' bookable · ' + walkup + ' walk-up';
+  } else {
+    element('result-count').textContent = siteLabel + ' · ' + total + (total === 1 ? ' court' : ' courts');
+  }
+  element('empty').hidden = siteCount > 0;
+  if (!siteCount) element('empty').textContent = searchInput.value.trim() ? 'No matches in this view.' : 'Pan or zoom out to see courts.';
+  element('booking-legend').textContent = time ? 'Bookable' : 'Reservable';
+  element('unknown-legend').hidden = !time;
+  element('legend-note').textContent = time
+    ? 'Walk-up uses published hours where available. First come, first served.'
+    : 'Walk-up counts show designated courts. First come, first served.';
+  renderStatus(time);
+}
+
+function queueRender() {
+  if (pendingFrame === undefined) pendingFrame = requestAnimationFrame(render);
+}
+
+async function refreshSchedules(force = false) {
+  const startDate = sfNow().date;
+  if (pendingRefresh || (!force && scheduleWindow === startDate)) return;
+  const endDate = addDays(startDate, 7);
+  if (scheduleWindow !== startDate) schedules.clear();
+  scheduleWindow = startDate;
+  pendingRefresh = true;
+  refreshButton.disabled = true;
+  queueRender();
+
+  const locations = courts.filter(court => court.recId);
+  let next = 0;
+  async function load() {
+    while (next < locations.length) {
+      const court = locations[next++];
+      try {
+        schedules.set(court.id, { days: await fetchSchedule(court.recId, startDate, endDate) });
+      } catch {
+        schedules.set(court.id, { state: 'error' });
+      }
+      if (mode === 'time') queueRender();
+    }
+  }
+
+  await Promise.all(Array.from({ length: Math.min(6, locations.length) }, load));
+  refreshedAt = new Date();
+  pendingRefresh = false;
+  refreshButton.disabled = false;
+  queueRender();
+}
+
+function selectTime() {
+  const today = sfNow().date;
+  if (dateInput.min !== today) {
+    dateInput.min = today;
+    if (dateInput.value < today) dateInput.value = today;
+  }
+  queueRender();
+  if (mode === 'time' && !selectedTime()?.outsideWindow) refreshSchedules();
+}
+
+try {
+  const response = await fetch('/courts.json');
+  if (!response.ok) throw new Error('Could not load the city directory.');
+  courts = await response.json();
+  fit(courts);
+  for (const court of courts) {
+    const marker = leaflet.marker([court.lat, court.lng], { title: court.name, riseOnHover: true });
+    const record = { marker, key: null, popupKey: null };
+    markers.set(court.id, record);
+    marker.bindPopup(() => popupContent(court, availability(court, selectedTime()), selectedTime()), { maxWidth: 280 });
+    marker.on('popupopen', () => {
+      activeCourt = court.id;
+      marker.setZIndexOffset(1000);
+      queueRender();
+    });
+    marker.on('popupclose', () => {
+      if (activeCourt === court.id) activeCourt = null;
+      marker.setZIndexOffset(0);
+      record.popupKey = null;
+      queueRender();
+    });
+  }
+
+  map.on('moveend', queueRender);
+  document.querySelectorAll('[name="mode"]').forEach(input => input.addEventListener('change', () => {
+    mode = input.value;
+    element('time-controls').hidden = mode === 'browse';
+    selectTime();
+  }));
+  dateInput.addEventListener('change', selectTime);
+  timeInput.addEventListener('change', () => {
+    syncTimeControls(Number(timeInput.value));
+    selectTime();
+  });
+  timeSlider.addEventListener('input', () => {
+    syncTimeControls(timeSlider.valueAsNumber);
+    selectTime();
+  });
+  refreshButton.addEventListener('click', () => refreshSchedules(true));
+  searchInput.addEventListener('input', () => {
+    const matches = courts.filter(matchesSearch);
+    if (matches.length && searchInput.value.trim() && !matches.some(court => map.getBounds().contains([court.lat, court.lng]))) {
+      fit(matches);
+    }
+    queueRender();
+  });
+  list.addEventListener('click', event => {
+    const button = event.target.closest('[data-court]');
+    if (button) showCourt(courts.find(court => court.id === button.dataset.court));
+  });
+  element('reset-map').addEventListener('click', () => {
+    map.closePopup();
+    fit(courts);
+  });
+
+  render();
+  refreshSchedules();
+} catch (error) {
+  console.error(error);
+  map.setView([37.76, -122.45], 12);
+  element('empty').textContent = 'The court directory could not load. Reload the page to retry.';
+  element('empty').hidden = false;
+}
