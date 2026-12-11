@@ -10,7 +10,14 @@ const refreshButton = element('refresh');
 const locationRules = 'https://recpark.sf.gov/1887/Walk-Up-Tennis-Court-Rules';
 const goldmanBooking = 'https://app.courtreserve.com/Online/Reservations/Bookings/12465?sId=16819';
 const leaflet = window.L;
-const map = leaflet.map('map', { zoomControl: false, minZoom: 10, maxZoom: 19, zoomSnap: 0.25 });
+const map = leaflet.map('map', {
+  zoomControl: false,
+  minZoom: 10,
+  maxZoom: 19,
+  zoomSnap: 0.25,
+  wheelDebounceTime: 100,
+  zoomAnimation: false,
+});
 map.attributionControl.setPrefix(false);
 leaflet.control.zoom({ position: 'bottomright' }).addTo(map);
 
@@ -18,6 +25,8 @@ const tiles = leaflet.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png'
   attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
   className: 'basemap-tiles',
   maxZoom: 19,
+  updateWhenIdle: true,
+  updateWhenZooming: false,
 }).addTo(map);
 let tileFailures = 0;
 tiles.on('loading', () => { tileFailures = 0; });
@@ -36,6 +45,7 @@ const checkedTime = new Intl.DateTimeFormat('en-US', {
   timeZone: 'America/Los_Angeles', hour: 'numeric', minute: '2-digit',
 });
 let pendingFrame;
+let visibleListKey;
 
 const now = sfNow();
 const firstStart = Number(timeSlider.min);
@@ -215,15 +225,17 @@ function render() {
   const bounds = map.getBounds();
   const visible = [];
   for (const court of courts) {
-    const { marker } = markers.get(court.id);
+    const record = markers.get(court.id);
+    const { marker } = record;
+    const isOnMap = map.hasLayer(marker);
     if (!matchesSearch(court)) {
-      if (map.hasLayer(marker)) marker.remove();
+      if (isOnMap) marker.remove();
       continue;
     }
     const counts = availability(court, time);
-    const record = markers.get(court.id);
     const key = [counts.bookable, counts.walkup, Boolean(time), court.id === activeCourt].join('/');
-    if (record.key !== key) {
+    const iconChanged = record.key !== key;
+    if (iconChanged) {
       record.key = key;
       const markerBadges = badges(counts, true, time);
       const pinWidth = 4 + markerBadges.childElementCount * 22 + (counts.bookable >= 10 ? 3 : 0);
@@ -235,8 +247,10 @@ function render() {
         popupAnchor: [0, -27],
       }));
     }
-    if (!map.hasLayer(marker)) marker.addTo(map);
-    marker.getElement()?.setAttribute('aria-label', court.name + ', ' + countLabel(counts, time));
+    if (!isOnMap) marker.addTo(map);
+    if (iconChanged || !isOnMap) {
+      marker.getElement()?.setAttribute('aria-label', court.name + ', ' + countLabel(counts, time));
+    }
     if (marker.isPopupOpen()) {
       const popupKey = [key, counts.booked, counts.note, counts.hasWalkupSchedule, time?.date, time?.minute].join('/');
       if (record.popupKey !== popupKey) {
@@ -249,21 +263,7 @@ function render() {
 
   if (time) visible.sort((a, b) => (b.counts.bookable ?? 0) - (a.counts.bookable ?? 0)
     || b.counts.walkup - a.counts.walkup || a.court.name.localeCompare(b.court.name));
-  const focusedId = list.contains(document.activeElement) ? document.activeElement.dataset.court : null;
-  list.replaceChildren(...visible.map(({ court, counts }) => {
-    const button = create('button', 'court-row');
-    button.type = 'button';
-    button.dataset.court = court.id;
-    button.setAttribute('aria-label', court.name + ', ' + countLabel(counts, time));
-    if (court.id === activeCourt) button.setAttribute('aria-current', 'true');
-    const details = create('span');
-    details.append(create('span', 'court-name', court.name), create('span', 'court-area', court.neighborhood));
-    button.append(details, badges(counts, false, time));
-    const row = create('li');
-    row.append(button);
-    return row;
-  }));
-  if (focusedId) list.querySelector('[data-court="' + focusedId + '"]')?.focus({ preventScroll: true });
+  renderCourtList(visible, time);
 
   const siteCount = visible.length;
   const total = visible.reduce((sum, { court }) => sum + court.total, 0);
@@ -284,6 +284,27 @@ function render() {
     ? 'Walk-up uses published hours where available. First come, first served.'
     : 'Walk-up counts show designated courts. First come, first served.';
   renderStatus(time);
+}
+
+function renderCourtList(visible, time) {
+  const key = visible.map(({ court }) => court.id + ':' + markers.get(court.id).key).join('|');
+  if (key === visibleListKey) return;
+  visibleListKey = key;
+  const focusedId = list.contains(document.activeElement) ? document.activeElement.dataset.court : null;
+  list.replaceChildren(...visible.map(({ court, counts }) => {
+    const button = create('button', 'court-row');
+    button.type = 'button';
+    button.dataset.court = court.id;
+    button.setAttribute('aria-label', court.name + ', ' + countLabel(counts, time));
+    if (court.id === activeCourt) button.setAttribute('aria-current', 'true');
+    const details = create('span');
+    details.append(create('span', 'court-name', court.name), create('span', 'court-area', court.neighborhood));
+    button.append(details, badges(counts, false, time));
+    const row = create('li');
+    row.append(button);
+    return row;
+  }));
+  if (focusedId) list.querySelector('[data-court="' + focusedId + '"]')?.focus({ preventScroll: true });
 }
 
 function queueRender() {
