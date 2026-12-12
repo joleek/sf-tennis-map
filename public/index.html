@@ -32,16 +32,12 @@
           <input id="search" type="search" aria-label="Search courts or neighborhoods" placeholder="Search courts or neighborhoods">
         </label>
 
-        <fieldset class="mode-picker">
-          <legend class="visually-hidden">Court counts</legend>
-          <label><input type="radio" name="mode" value="browse" checked><span>All courts</span></label>
-          <label><input type="radio" name="mode" value="time"><span>By date &amp; time</span></label>
-        </fieldset>
-
-        <div id="time-controls" hidden>
+        <div>
           <div class="date-time">
-            <label for="date">Date<input id="date" type="date" required></label>
-            <label for="time">Start time<select id="time" aria-describedby="status"></select></label>
+            <label for="date">Date<input id="date" type="date"></label>
+            <label for="time">Start time
+              <select id="time" aria-describedby="status"><option value="">Any time</option></select>
+            </label>
           </div>
           <div class="time-scrubber">
             <input id="time-slider" type="range" min="540" max="1320" step="30" value="540"
@@ -49,8 +45,11 @@
             <div class="time-endpoints" aria-hidden="true"><span>9 AM</span><span>10 PM</span></div>
           </div>
           <div class="update-row">
-            <p id="status" aria-live="polite"></p>
-            <button id="refresh" type="button">Refresh</button>
+            <p id="status" aria-live="polite">Times are Pacific.</p>
+            <div class="time-actions">
+              <button id="clear-time" type="button" hidden>Clear date &amp; time</button>
+              <button id="refresh" type="button" hidden>Refresh</button>
+            </div>
           </div>
         </div>
       </section>
@@ -67,7 +66,7 @@
     <section class="map-panel" aria-label="San Francisco tennis court map">
       <div id="map" aria-label="Pan and zoom to explore the courts"></div>
       <button id="reset-map" class="map-reset" type="button">
-        <span class="fit-icon" aria-hidden="true"></span> City view
+        <span class="fit-icon" aria-hidden="true"></span> Reset map view
       </button>
       <div id="map-error" class="map-error" hidden>Map tiles are temporarily unavailable. Court pins and the list are still available.</div>
       <div class="legend" aria-label="Map legend">

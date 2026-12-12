@@ -7,6 +7,7 @@ const timeSlider = element('time-slider');
 const searchInput = element('search');
 const list = element('court-list');
 const refreshButton = element('refresh');
+const clearTimeButton = element('clear-time');
 const locationRules = 'https://recpark.sf.gov/1887/Walk-Up-Tennis-Court-Rules';
 const goldmanBooking = 'https://app.courtreserve.com/Online/Reservations/Bookings/12465?sId=16819';
 const leaflet = window.L;
@@ -38,7 +39,6 @@ const schedules = new Map();
 let bookingPolicies;
 let courts = [];
 let activeCourt = null;
-let mode = 'browse';
 let scheduleWindow;
 let pendingRefresh = false;
 let refreshedAt;
@@ -48,28 +48,24 @@ const checkedTime = new Intl.DateTimeFormat('en-US', {
 let pendingFrame;
 let visibleListKey;
 
-const now = sfNow();
 const firstStart = Number(timeSlider.min);
 const lastStart = Number(timeSlider.max);
 const timeStep = Number(timeSlider.step);
-dateInput.min = now.date;
-dateInput.value = now.minute > lastStart ? addDays(now.date, 1) : now.date;
-const firstMinute = dateInput.value === now.date
-  ? Math.max(firstStart, Math.ceil(now.minute / timeStep) * timeStep)
-  : firstStart;
+dateInput.min = sfNow().date;
 for (let minute = firstStart; minute <= lastStart; minute += timeStep) {
   timeInput.add(new Option(timeLabel(minute), String(minute)));
 }
-syncTimeControls(firstMinute);
+syncTimeControls(null);
 
 function syncTimeControls(minute) {
-  timeInput.value = String(minute);
-  timeSlider.value = String(minute);
-  timeSlider.setAttribute('aria-valuetext', timeLabel(minute) + ' Pacific');
+  timeInput.value = minute === null ? '' : String(minute);
+  timeSlider.value = String(minute ?? firstStart);
+  timeSlider.classList.toggle('unselected', minute === null);
+  timeSlider.setAttribute('aria-valuetext', minute === null ? 'Any time' : timeLabel(minute) + ' Pacific');
 }
 
 function selectedTime() {
-  if (mode === 'browse' || !dateInput.validity.valid) return null;
+  if (!dateInput.value || !timeInput.value || !dateInput.validity.valid) return null;
   const current = sfNow();
   const date = dateInput.value;
   const minute = timeSlider.valueAsNumber;
@@ -214,9 +210,11 @@ function showCourt(court) {
 }
 
 function renderStatus(time) {
-  if (mode === 'browse') return;
+  clearTimeButton.hidden = !dateInput.value && !timeInput.value;
+  refreshButton.hidden = !time;
   let message = 'Times are Pacific.';
-  if (!time) message = 'Choose a date to see booking availability.';
+  if (dateInput.validity.rangeUnderflow) message = 'Choose today or a future date.';
+  else if (!time) message = 'Times are Pacific.';
   else if (time.past) message = 'This start time has passed.';
   else if (time.outsideWindow) message = 'Outside the seven-day Rec booking window.';
   else if (pendingRefresh) message = 'Checking Rec schedules…';
@@ -342,7 +340,7 @@ async function refreshSchedules(force = false) {
       } catch {
         schedules.set(court.id, { state: 'error' });
       }
-      if (mode === 'time') queueRender();
+      if (timeInput.value) queueRender();
     }
   }
 
@@ -352,7 +350,7 @@ async function refreshSchedules(force = false) {
     } catch {
       bookingPolicies = undefined;
     }
-    if (mode === 'time') queueRender();
+    if (timeInput.value) queueRender();
   }
 
   await Promise.all([loadPolicies(), ...Array.from({ length: Math.min(6, locations.length) }, load)]);
@@ -362,14 +360,43 @@ async function refreshSchedules(force = false) {
   queueRender();
 }
 
-function selectTime() {
-  const today = sfNow().date;
-  if (dateInput.min !== today) {
-    dateInput.min = today;
-    if (dateInput.value < today) dateInput.value = today;
-  }
+function updateTimeFilter() {
   queueRender();
-  if (mode === 'time' && !selectedTime()?.outsideWindow) refreshSchedules();
+  const time = selectedTime();
+  if (time && !time.outsideWindow) refreshSchedules();
+}
+
+function clearTimeFilter() {
+  dateInput.value = '';
+  syncTimeControls(null);
+  queueRender();
+}
+
+function selectDate() {
+  if (!dateInput.value) {
+    clearTimeFilter();
+    return;
+  }
+  const now = sfNow();
+  dateInput.min = now.date;
+  if (!timeInput.value && dateInput.validity.valid) {
+    const nextStart = Math.ceil(now.minute / timeStep) * timeStep;
+    syncTimeControls(dateInput.value === now.date
+      ? Math.min(lastStart, Math.max(firstStart, nextStart))
+      : firstStart);
+  }
+  updateTimeFilter();
+}
+
+function selectStartTime(minute) {
+  const now = sfNow();
+  const previousMinimum = dateInput.min;
+  dateInput.min = now.date;
+  if (!dateInput.value || (previousMinimum !== now.date && dateInput.value < now.date)) {
+    dateInput.value = minute < now.minute ? addDays(now.date, 1) : now.date;
+  }
+  syncTimeControls(minute);
+  updateTimeFilter();
 }
 
 try {
@@ -396,19 +423,20 @@ try {
   }
 
   map.on('moveend', queueRender);
-  document.querySelectorAll('[name="mode"]').forEach(input => input.addEventListener('change', () => {
-    mode = input.value;
-    element('time-controls').hidden = mode === 'browse';
-    selectTime();
-  }));
-  dateInput.addEventListener('change', selectTime);
+  dateInput.addEventListener('change', selectDate);
   timeInput.addEventListener('change', () => {
-    syncTimeControls(Number(timeInput.value));
-    selectTime();
+    if (timeInput.value) selectStartTime(Number(timeInput.value));
+    else clearTimeFilter();
   });
   timeSlider.addEventListener('input', () => {
-    syncTimeControls(timeSlider.valueAsNumber);
-    selectTime();
+    selectStartTime(timeSlider.valueAsNumber);
+  });
+  timeSlider.addEventListener('click', () => {
+    if (!timeInput.value) selectStartTime(timeSlider.valueAsNumber);
+  });
+  clearTimeButton.addEventListener('click', () => {
+    clearTimeFilter();
+    dateInput.focus({ preventScroll: true });
   });
   refreshButton.addEventListener('click', () => refreshSchedules(true));
   searchInput.addEventListener('input', () => {

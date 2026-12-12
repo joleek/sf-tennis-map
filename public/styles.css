@@ -27,14 +27,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   outline-offset: 3px;
 }
 [hidden] { display: none !important; }
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
 
 .masthead {
   height: 74px;
@@ -123,29 +115,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   bottom: -2px;
   transform: rotate(45deg);
 }
-.mode-picker {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  margin: 14px 0 0;
-  padding: 3px;
-  border: 1px solid var(--rule);
-  border-radius: 9px;
-  background: #edf2eb;
-}
-.mode-picker label { position: relative; }
-.mode-picker input { position: absolute; opacity: 0; }
-.mode-picker span {
-  display: block;
-  text-align: center;
-  padding: 9px 4px;
-  border-radius: 6px;
-  font-weight: 650;
-  font-size: 14px;
-  cursor: pointer;
-  color: var(--muted);
-}
-.mode-picker input:checked + span { color: white; background: var(--green); }
-.mode-picker input:focus-visible + span { outline: 2px solid #227952; outline-offset: 2px; }
 .date-time { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 10px; margin-top: 16px; }
 .date-time label { min-width: 0; color: var(--muted); font-size: 14px; font-weight: 650; }
 .date-time input, .date-time select {
@@ -178,6 +147,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   accent-color: var(--green);
   cursor: ew-resize;
 }
+.time-scrubber input.unselected { accent-color: var(--muted); }
 .time-endpoints {
   display: flex;
   justify-content: space-between;
@@ -187,6 +157,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 .update-row { display: flex; align-items: start; justify-content: space-between; gap: 10px; margin-top: 12px; }
 .update-row p { margin: 3px 0 0; color: var(--muted); font-size: 13px; }
+.time-actions { display: flex; gap: 6px; white-space: nowrap; }
 .update-row button {
   padding: 4px 7px;
   border: 1px solid var(--rule);
@@ -351,7 +322,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .sidebar { display: contents; }
   .controls { order: 0; padding: 13px 14px 11px; }
   .controls h2 { font-size: 23px; margin-bottom: 9px; }
-  .mode-picker { margin-top: 9px; }
   .date-time { margin-top: 9px; }
   .map-panel { order: 1; height: clamp(340px, 52dvh, 520px); }
   .results { order: 2; }
