@@ -1,4 +1,4 @@
-import { addDays, countAtTime, fetchSchedule, sfNow, timeLabel } from './availability.js';
+import { addDays, countAtTime, fetchBookingPolicies, fetchSchedule, sfNow, timeLabel } from './availability.js';
 
 const element = id => document.getElementById(id);
 const dateInput = element('date');
@@ -35,6 +35,7 @@ tiles.on('load', () => { element('map-error').hidden = tileFailures === 0; });
 
 const markers = new Map();
 const schedules = new Map();
+let bookingPolicies;
 let courts = [];
 let activeCourt = null;
 let mode = 'browse';
@@ -73,10 +74,9 @@ function selectedTime() {
   const date = dateInput.value;
   const minute = timeSlider.valueAsNumber;
   return {
-    date, minute,
+    date, minute, now: current,
     past: date < current.date || (date === current.date && minute < current.minute),
     outsideWindow: date > addDays(current.date, 7),
-    beforeRelease: date === addDays(current.date, 7) && current.minute < 8 * 60,
   };
 }
 
@@ -90,9 +90,16 @@ function availability(court, time) {
 
   const schedule = schedules.get(court.id);
   const day = schedule?.days?.get(time.date);
-  const counts = day ? countAtTime(day, time.minute, walkup) : { walkup };
-  if (time.beforeRelease) return { ...counts, bookable: 0, note: 'Seven-day bookings open at 8:00 AM Pacific.' };
-  if (day) return counts;
+  if (day) {
+    const counts = countAtTime(day, time, walkup, bookingPolicies?.get(court.recId));
+    if (counts.bookable === null) {
+      counts.note = pendingRefresh ? 'Checking Rec booking rules…' : 'Rec booking rules are unavailable for this start time.';
+    } else if (counts.bookable === 0 && counts.nextRelease) {
+      const { date, minute } = counts.nextRelease;
+      counts.note = 'Booking for this start time opens ' + displayDate(date) + ' at ' + timeLabel(minute) + ' Pacific.';
+    }
+    return counts;
+  }
   return {
     bookable: null,
     walkup,
@@ -139,14 +146,17 @@ function popupLink(url, label) {
   return anchor;
 }
 
+function displayDate(date) {
+  return new Date(date + 'T12:00:00Z').toLocaleDateString('en-US', {
+    timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric',
+  });
+}
+
 function popupContent(court, counts, time) {
   const content = create('div');
   content.append(create('h3', '', court.name), create('p', '', court.address + ' · ' + court.neighborhood));
   if (time) {
-    const date = new Date(time.date + 'T12:00:00Z').toLocaleDateString('en-US', {
-      timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric',
-    });
-    content.append(create('p', '', date + ' · ' + timeLabel(time.minute) + ' Pacific'));
+    content.append(create('p', '', displayDate(time.date) + ' · ' + timeLabel(time.minute) + ' Pacific'));
   }
 
   const stats = create('div', 'popup-stats');
@@ -209,8 +219,8 @@ function renderStatus(time) {
   if (!time) message = 'Choose a date to see booking availability.';
   else if (time.past) message = 'This start time has passed.';
   else if (time.outsideWindow) message = 'Outside the seven-day Rec booking window.';
-  else if (time.beforeRelease) message = 'Seven-day bookings open at 8:00 AM Pacific.';
   else if (pendingRefresh) message = 'Checking Rec schedules…';
+  else if (!bookingPolicies) message = 'Rec booking rules unavailable. Refresh to retry.';
   else if (refreshedAt) {
     const failed = courts.filter(court => court.recId && !schedules.get(court.id)?.days?.has(time.date)).length;
     const stamp = checkedTime.format(refreshedAt);
@@ -318,6 +328,7 @@ async function refreshSchedules(force = false) {
   if (scheduleWindow !== startDate) schedules.clear();
   scheduleWindow = startDate;
   pendingRefresh = true;
+  bookingPolicies = undefined;
   refreshButton.disabled = true;
   queueRender();
 
@@ -335,7 +346,16 @@ async function refreshSchedules(force = false) {
     }
   }
 
-  await Promise.all(Array.from({ length: Math.min(6, locations.length) }, load));
+  async function loadPolicies() {
+    try {
+      bookingPolicies = await fetchBookingPolicies();
+    } catch {
+      bookingPolicies = undefined;
+    }
+    if (mode === 'time') queueRender();
+  }
+
+  await Promise.all([loadPolicies(), ...Array.from({ length: Math.min(6, locations.length) }, load)]);
   refreshedAt = new Date();
   pendingRefresh = false;
   refreshButton.disabled = false;

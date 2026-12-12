@@ -54,33 +54,89 @@ export function normalizeSchedule(payload) {
   return dates;
 }
 
-export async function fetchSchedule(locationId, startDate, endDate) {
-  const query = new URLSearchParams({ startDate, endDate });
-  const response = await fetch(REC + '/locations/' + locationId + '/schedule?' + query, {
+async function fetchRec(path) {
+  const response = await fetch(REC + path, {
     headers: { Accept: 'application/json' },
     cache: 'no-store',
     credentials: 'omit',
     signal: AbortSignal.timeout(12000),
   });
-  if (!response.ok) throw new Error('Schedule request failed (' + response.status + ')');
-  return normalizeSchedule(await response.json());
+  if (!response.ok) throw new Error('Rec request failed (' + response.status + ')');
+  return response.json();
 }
 
-export function countAtTime(day, minute, designatedWalkup) {
+export async function fetchSchedule(locationId, startDate, endDate) {
+  const query = new URLSearchParams({ startDate, endDate });
+  return normalizeSchedule(await fetchRec('/locations/' + locationId + '/schedule?' + query));
+}
+
+export function normalizeBookingPolicies(payload) {
+  if (!Array.isArray(payload)) throw new Error('Unexpected Rec locations format');
+  const locations = new Map();
+  for (const { location } of payload) {
+    if (!location?.id || !Array.isArray(location.courts)) continue;
+    const policies = new Map();
+    for (const court of location.courts) {
+      if (!court.courtNumber || !court.sports?.some(sport => sport.sportId === TENNIS)) continue;
+      if ('isInstantBookable' in court && court.isInstantBookable !== true) {
+        policies.set(court.courtNumber, { instantBookable: false });
+        continue;
+      }
+      if (court.isInstantBookable !== true) continue;
+
+      // The public window takes precedence over the older court and location defaults.
+      const publicWindow = court.reservationWindows?.find(window => window.groupId === null);
+      const days = publicWindow?.maxHours != null ? publicWindow.maxHours / 24
+        : court.defaultReservationWindowDays ?? location.defaultReservationWindow;
+      const releaseTime = publicWindow?.releaseTimeLocal
+        ?? court.reservationReleaseTimeLocal ?? location.reservationReleaseTimeLocal;
+      if (!Number.isInteger(days) || days < 0 || !/^\d{2}:\d{2}(?::\d{2})?$/.test(releaseTime)) continue;
+      policies.set(court.courtNumber, { instantBookable: true, days, minute: toMinutes(releaseTime) });
+    }
+    if (policies.size) locations.set(location.id, policies);
+  }
+  return locations;
+}
+
+export async function fetchBookingPolicies() {
+  return normalizeBookingPolicies(await fetchRec('/locations/availability?publishedSites=true&organizationSlug=san-francisco-rec-park'));
+}
+
+function compareTimes(a, b) {
+  return a.date.localeCompare(b.date) || a.minute - b.minute;
+}
+
+export function countAtTime(day, time, designatedWalkup, policies) {
+  const { date, minute, now } = time;
   let bookable = 0;
   let booked = 0;
   let scheduledWalkup = 0;
   let walkupCourtsInSchedule = 0;
-  for (const spans of day.values()) {
+  let unknown = false;
+  let nextRelease;
+  for (const [courtNumber, spans] of day) {
     const atTime = spans.filter(span => span.start <= minute && minute < span.end);
     if (atTime.some(span => span.type === 'RESERVATION')) {
       booked++;
     } else if (atTime.some(span => span.start === minute && span.type === 'RESERVABLE')) {
-      bookable++;
+      const policy = policies?.get(courtNumber);
+      if (!policy) {
+        unknown = true;
+      } else if (policy.instantBookable) {
+        const release = { date: addDays(date, -policy.days), minute: policy.minute };
+        if (compareTimes(release, now) <= 0) bookable++;
+        else if (!nextRelease || compareTimes(release, nextRelease) < 0) nextRelease = release;
+      }
     }
     if (spans.some(span => span.type === 'OPEN')) walkupCourtsInSchedule++;
     if (atTime.some(span => span.type === 'OPEN')) scheduledWalkup++;
   }
   const hasWalkupSchedule = designatedWalkup > 0 && walkupCourtsInSchedule === designatedWalkup;
-  return { bookable, booked, walkup: hasWalkupSchedule ? scheduledWalkup : designatedWalkup, hasWalkupSchedule };
+  return {
+    bookable: unknown ? null : bookable,
+    booked,
+    walkup: hasWalkupSchedule ? scheduledWalkup : designatedWalkup,
+    hasWalkupSchedule,
+    nextRelease,
+  };
 }
