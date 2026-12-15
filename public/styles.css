@@ -312,6 +312,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 .leaflet-popup-content h3 { font-size: 18px; line-height: 1.2; margin: 0; }
 .leaflet-popup-content p { margin: 6px 0; font-size: 13px; }
+.popup-amenities > span { display: block; }
 .leaflet-popup-content .popup-stats { margin: 9px 0; display: grid; gap: 4px; }
 .popup-stats .count { margin-right: 6px; border-radius: 5px; }
 .popup-action {

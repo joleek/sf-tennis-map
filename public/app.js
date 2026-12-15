@@ -175,10 +175,16 @@ function popupContent(court, counts, time) {
 
   if (counts.booked > 0) content.append(create('p', '', counts.booked + ' already reserved at this time.'));
   if (counts.note) content.append(create('p', '', counts.note));
-  content.append(create('p', '', [
-    court.lights ? 'Lights' : 'No lights',
-    court.restrooms ? 'Restrooms' : 'No restrooms',
-  ].join(' · ')));
+  const amenities = create('p', 'popup-amenities');
+  for (const [label, available] of [['Lights', court.lights], ['Restrooms', court.restrooms]]) {
+    const row = create('span');
+    const icon = create('span', '', available ? '✅' : '❌');
+    icon.setAttribute('role', 'img');
+    icon.setAttribute('aria-label', available ? 'Available' : 'Unavailable');
+    row.append(icon, ' ' + label);
+    amenities.append(row);
+  }
+  content.append(amenities);
 
   return content;
 }
