@@ -135,10 +135,11 @@ function badges(counts, compact, time) {
 }
 
 function popupLink(url, label) {
-  const anchor = create('a', '', label);
+  const anchor = create('a', 'popup-action', label + ' ↗');
   anchor.href = url;
   anchor.target = '_blank';
   anchor.rel = 'noopener';
+  anchor.setAttribute('aria-label', label + ' (opens in a new tab)');
   return anchor;
 }
 
@@ -150,7 +151,9 @@ function displayDate(date) {
 
 function popupContent(court, counts, time) {
   const content = create('div');
-  content.append(create('h3', '', court.name), create('p', '', court.address + ' · ' + court.neighborhood));
+  const heading = create('div', 'popup-heading');
+  heading.append(create('h3', '', court.name), popupLink(court.facilityUrl, 'Details'));
+  content.append(heading, create('p', '', court.address + ' · ' + court.neighborhood));
   if (time) {
     content.append(create('p', '', displayDate(time.date) + ' · ' + timeLabel(time.minute) + ' Pacific'));
   }
@@ -159,19 +162,14 @@ function popupContent(court, counts, time) {
   const bookable = create('div');
   const bookingCount = time ? (counts.bookable ?? '–') + '/' + court.reservable : counts.bookable;
   bookable.append(countBadge(bookingCount, counts.bookable > 0 ? 'bookable' : 'unknown'),
-    time ? ' Bookable at this start time' : 'Reservable courts');
+    time ? ' Bookable at this start time' : ' Reservable courts');
   if (court.bookingUrl) {
-    const label = court.recId ? 'Book on Rec' : 'Check CourtReserve';
-    const bookingLink = popupLink(court.recId ? court.bookingUrl : goldmanBooking, '↗');
-    bookingLink.className = 'popup-booking-link';
-    bookingLink.title = label;
-    bookingLink.setAttribute('aria-label', label + ' (opens in a new tab)');
-    bookable.append(bookingLink);
+    bookable.append(' ', popupLink(court.recId ? court.bookingUrl : goldmanBooking, 'Reserve'));
   }
   const walkup = create('div');
   walkup.append(countBadge(counts.walkup, counts.walkup > 0 ? 'walkup' : 'unknown'),
-    counts.hasWalkupSchedule ? 'Scheduled for ' : 'Designated ',
-    court.walkup ? popupLink(locationRules, 'walk-up') : 'walk-up');
+    counts.hasWalkupSchedule ? ' Scheduled for walk-up' : ' Designated walk-up');
+  if (court.walkup) walkup.append(' ', popupLink(locationRules, 'Rules'));
   stats.append(bookable, walkup);
   content.append(stats);
 
@@ -182,9 +180,6 @@ function popupContent(court, counts, time) {
     court.restrooms ? 'Restrooms' : 'No restrooms',
   ].join(' · ')));
 
-  const links = create('div', 'popup-links');
-  links.append(popupLink(court.facilityUrl, 'Facility details'));
-  content.append(links);
   return content;
 }
 

@@ -8,7 +8,6 @@
   --forest: #12392f;
   --green: #14503c;
   --lime: #d9f477;
-  --reserved-bg: #e2efe8;
   --walkup-bg: #eaf5bb;
   --unknown-bg: #e8ecea;
   font-family: "Avenir Next", Avenir, system-ui, sans-serif;
@@ -303,25 +302,24 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .court-pin .count { min-width: 22px; height: 21px; }
 .court-pin:focus-visible { outline: 2px solid #207a50; outline-offset: 2px; border-radius: 6px; }
 .leaflet-container a { color: var(--green); }
-.leaflet-popup-content { margin: 15px 17px; width: max-content !important; max-width: 245px; min-width: 180px; }
-.leaflet-popup-content h3 { font-size: 18px; line-height: 1.2; margin: 0 14px 5px 0; }
+.leaflet-popup-content { margin: 15px 17px; width: max-content !important; max-width: min(280px, calc(100vw - 56px)); min-width: 180px; }
+.popup-heading {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 7px;
+  margin-right: 14px;
+}
+.leaflet-popup-content h3 { font-size: 18px; line-height: 1.2; margin: 0; }
 .leaflet-popup-content p { margin: 6px 0; font-size: 13px; }
 .leaflet-popup-content .popup-stats { margin: 9px 0; display: grid; gap: 4px; }
 .popup-stats .count { margin-right: 6px; border-radius: 5px; }
-.popup-booking-link {
-  display: inline-grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  margin-left: 3px;
-  border-radius: 4px;
-  font-size: 16px;
-  line-height: 1;
-  text-decoration: none;
-  vertical-align: middle;
+.popup-action {
+  font-size: 12px;
+  font-weight: 650;
+  text-underline-offset: 2px;
+  white-space: nowrap;
 }
-.popup-booking-link:hover { background: var(--reserved-bg); }
-.popup-links { display: flex; flex-wrap: wrap; gap: 5px 12px; font-size: 13px; font-weight: 700; }
 .leaflet-control-attribution { font-size: 11px; }
 
 @media (max-width: 740px) {
