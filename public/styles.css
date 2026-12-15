@@ -308,6 +308,19 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .leaflet-popup-content p { margin: 6px 0; font-size: 13px; }
 .leaflet-popup-content .popup-stats { margin: 9px 0; display: grid; gap: 4px; }
 .popup-stats .count { margin-right: 6px; border-radius: 5px; }
+.popup-booking-link {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin-left: 3px;
+  border-radius: 4px;
+  font-size: 16px;
+  line-height: 1;
+  text-decoration: none;
+  vertical-align: middle;
+}
+.popup-booking-link:hover { background: var(--reserved-bg); }
 .popup-links { display: flex; flex-wrap: wrap; gap: 5px 12px; font-size: 13px; font-weight: 700; }
 .leaflet-control-attribution { font-size: 11px; }
 

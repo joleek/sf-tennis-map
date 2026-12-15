@@ -160,9 +160,18 @@ function popupContent(court, counts, time) {
   const bookingCount = time ? (counts.bookable ?? '–') + '/' + court.reservable : counts.bookable;
   bookable.append(countBadge(bookingCount, counts.bookable > 0 ? 'bookable' : 'unknown'),
     time ? ' Bookable at this start time' : 'Reservable courts');
+  if (court.bookingUrl) {
+    const label = court.recId ? 'Book on Rec' : 'Check CourtReserve';
+    const bookingLink = popupLink(court.recId ? court.bookingUrl : goldmanBooking, '↗');
+    bookingLink.className = 'popup-booking-link';
+    bookingLink.title = label;
+    bookingLink.setAttribute('aria-label', label + ' (opens in a new tab)');
+    bookable.append(bookingLink);
+  }
   const walkup = create('div');
   walkup.append(countBadge(counts.walkup, counts.walkup > 0 ? 'walkup' : 'unknown'),
-    counts.hasWalkupSchedule ? 'Scheduled for walk-up' : 'Designated walk-up');
+    counts.hasWalkupSchedule ? 'Scheduled for ' : 'Designated ',
+    court.walkup ? popupLink(locationRules, 'walk-up') : 'walk-up');
   stats.append(bookable, walkup);
   content.append(stats);
 
@@ -174,9 +183,6 @@ function popupContent(court, counts, time) {
   ].join(' · ')));
 
   const links = create('div', 'popup-links');
-  if (court.recId) links.append(popupLink(court.bookingUrl, 'Book on Rec'));
-  else if (court.bookingUrl) links.append(popupLink(goldmanBooking, 'Check CourtReserve'));
-  if (court.walkup) links.append(popupLink(locationRules, 'Walk-up rules'));
   links.append(popupLink(court.facilityUrl, 'Facility details'));
   content.append(links);
   return content;
