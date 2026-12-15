@@ -295,7 +295,6 @@ function render() {
   if (!siteCount) element('empty').textContent = searchInput.value.trim() ? 'No matches in this view.' : 'Pan or zoom out to see courts.';
   element('booking-legend').textContent = time ? 'Bookable' : 'Reservable';
   element('unknown-legend').hidden = !time;
-  element('legend-note').hidden = Boolean(time);
   renderStatus(time);
 }
 

@@ -244,7 +244,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   font-weight: 700;
 }
 .legend-item { display: flex; align-items: center; gap: 6px; }
-.legend-note { width: 100%; font-weight: 500; color: var(--muted); font-size: 12px; }
 .swatch { width: 12px; height: 12px; border-radius: 4px; }
 .swatch.bookable { background: var(--green); }
 .swatch.walkup { background: var(--lime); border: 1px solid #9bb33e; }
