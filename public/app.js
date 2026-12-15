@@ -162,13 +162,13 @@ function popupContent(court, counts, time) {
   const bookable = create('div');
   const bookingCount = time ? (counts.bookable ?? '–') + '/' + court.reservable : counts.bookable;
   bookable.append(countBadge(bookingCount, counts.bookable > 0 ? 'bookable' : 'unknown'),
-    time ? ' Bookable at this start time' : ' Reservable courts');
+    time ? ' Bookable at this start time' : ' Reservable');
   if (court.bookingUrl) {
     bookable.append(' ', popupLink(court.recId ? court.bookingUrl : goldmanBooking, 'Reserve'));
   }
   const walkup = create('div');
   walkup.append(countBadge(counts.walkup, counts.walkup > 0 ? 'walkup' : 'unknown'),
-    counts.hasWalkupSchedule ? ' Scheduled for walk-up' : ' Designated walk-up');
+    counts.hasWalkupSchedule ? ' Scheduled for walk-up' : ' walk-up');
   if (court.walkup) walkup.append(' ', popupLink(locationRules, 'Rules'));
   stats.append(bookable, walkup);
   content.append(stats);
