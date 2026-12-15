@@ -113,7 +113,7 @@ function create(tag, className, content) {
 }
 
 function countBadge(value, type) {
-  return create('span', 'count ' + type, value ?? '–');
+  return create('span', 'count ' + type, value ?? '?');
 }
 
 function countLabel(counts, time) {
@@ -160,7 +160,7 @@ function popupContent(court, counts, time) {
 
   const stats = create('div', 'popup-stats');
   const bookable = create('div');
-  const bookingCount = time ? (counts.bookable ?? '–') + '/' + court.reservable : counts.bookable;
+  const bookingCount = time ? (counts.bookable ?? '?') + '/' + court.reservable : counts.bookable;
   bookable.append(countBadge(bookingCount, counts.bookable > 0 ? 'bookable' : 'unknown'),
     time ? ' Bookable' : ' Reservable');
   if (court.bookingUrl) {
@@ -295,9 +295,7 @@ function render() {
   if (!siteCount) element('empty').textContent = searchInput.value.trim() ? 'No matches in this view.' : 'Pan or zoom out to see courts.';
   element('booking-legend').textContent = time ? 'Bookable' : 'Reservable';
   element('unknown-legend').hidden = !time;
-  element('legend-note').textContent = time
-    ? 'Walk-up uses published hours where available. First come, first served.'
-    : 'Walk-up counts show designated courts. First come, first served.';
+  element('legend-note').hidden = Boolean(time);
   renderStatus(time);
 }
 
