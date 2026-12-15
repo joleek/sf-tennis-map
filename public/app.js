@@ -162,13 +162,12 @@ function popupContent(court, counts, time) {
   const bookable = create('div');
   const bookingCount = time ? (counts.bookable ?? '–') + '/' + court.reservable : counts.bookable;
   bookable.append(countBadge(bookingCount, counts.bookable > 0 ? 'bookable' : 'unknown'),
-    time ? ' Bookable at this start time' : ' Reservable');
+    time ? ' Bookable' : ' Reservable');
   if (court.bookingUrl) {
     bookable.append(' ', popupLink(court.recId ? court.bookingUrl : goldmanBooking, 'Reserve'));
   }
   const walkup = create('div');
-  walkup.append(countBadge(counts.walkup, counts.walkup > 0 ? 'walkup' : 'unknown'),
-    counts.hasWalkupSchedule ? ' Scheduled for walk-up' : ' walk-up');
+  walkup.append(countBadge(counts.walkup, counts.walkup > 0 ? 'walkup' : 'unknown'), ' walk-up');
   if (court.walkup) walkup.append(' ', popupLink(locationRules, 'Rules'));
   stats.append(bookable, walkup);
   content.append(stats);
@@ -182,6 +181,7 @@ function popupContent(court, counts, time) {
     icon.setAttribute('role', 'img');
     icon.setAttribute('aria-label', available ? 'Available' : 'Unavailable');
     row.append(icon, ' ' + label);
+    if (amenities.childElementCount) amenities.append(' · ');
     amenities.append(row);
   }
   content.append(amenities);
@@ -267,7 +267,7 @@ function render() {
       marker.getElement()?.setAttribute('aria-label', court.name + ', ' + countLabel(counts, time));
     }
     if (marker.isPopupOpen()) {
-      const popupKey = [key, counts.booked, counts.note, counts.hasWalkupSchedule, time?.date, time?.minute].join('/');
+      const popupKey = [key, counts.booked, counts.note, time?.date, time?.minute].join('/');
       if (record.popupKey !== popupKey) {
         record.popupKey = popupKey;
         marker.setPopupContent(popupContent(court, counts, time));
