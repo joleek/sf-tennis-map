@@ -27,6 +27,11 @@ export function timeLabel(minute) {
   return (hour % 12 || 12) + ':' + String(minute % 60).padStart(2, '0') + (hour < 12 ? ' AM' : ' PM');
 }
 
+export function walkupCapacityAtTime(court, minute) {
+  const [opens, closes] = court.parkHours ?? ['05:00', '24:00'];
+  return minute >= toMinutes(opens) && minute < toMinutes(closes) ? court.walkup : 0;
+}
+
 export function normalizeSchedule(payload) {
   if (!payload?.dates || Array.isArray(payload.dates) || typeof payload.dates !== 'object') {
     throw new Error('Unexpected schedule format');

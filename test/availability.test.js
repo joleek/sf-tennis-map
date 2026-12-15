@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { countAtTime, normalizeBookingPolicies } from '../public/availability.js';
+import { countAtTime, normalizeBookingPolicies, walkupCapacityAtTime } from '../public/availability.js';
 
 const tennis = 'bd745b6e-1dd6-43e2-a69f-06f094808a96';
 const court = (courtNumber, settings = {}) => ({
@@ -55,4 +55,27 @@ test('public booking rules override location defaults and keep unavailable court
   assert.equal(countAtTime(otherwiseOpen, at('2026-12-08', 480), 0, policies).bookable, 1);
   assert.equal(countAtTime(otherwiseOpen, at('2026-12-13', 720), 0, policies).bookable, 2);
   assert.equal(countAtTime(otherwiseOpen, at('2026-12-13', 720), 0).bookable, null);
+});
+
+test('walk-up capacity is zero before opening and at the published closing time', () => {
+  const missionCreek = { walkup: 1, parkHours: ['06:00', '22:00'] };
+  assert.equal(walkupCapacityAtTime(missionCreek, 359), 0);
+  assert.equal(walkupCapacityAtTime(missionCreek, 360), 1);
+  assert.equal(walkupCapacityAtTime(missionCreek, 1319), 1);
+  assert.equal(walkupCapacityAtTime(missionCreek, 1320), 0);
+});
+
+test('the park closure takes precedence over a Rec walk-up block', () => {
+  const location = { walkup: 1, parkHours: ['06:00', '21:00'] };
+  const time = { ...at('2026-12-13', 720), minute: 1260 };
+  assert.equal(countAtTime(schedule, time, location.walkup, policies).walkup, 1);
+  assert.equal(countAtTime(schedule, time, walkupCapacityAtTime(location, time.minute), policies).walkup, 0);
+});
+
+test('walk-up courts without posted park hours use the citywide hours', () => {
+  const eurekaValley = { walkup: 1 };
+  assert.equal(walkupCapacityAtTime(eurekaValley, 299), 0);
+  assert.equal(walkupCapacityAtTime(eurekaValley, 300), 1);
+  assert.equal(walkupCapacityAtTime(eurekaValley, 1439), 1);
+  assert.equal(walkupCapacityAtTime(eurekaValley, 1440), 0);
 });

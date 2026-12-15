@@ -1,4 +1,4 @@
-import { addDays, countAtTime, fetchBookingPolicies, fetchSchedule, sfNow, timeLabel } from './availability.js';
+import { addDays, countAtTime, fetchBookingPolicies, fetchSchedule, sfNow, timeLabel, walkupCapacityAtTime } from './availability.js';
 
 const element = id => document.getElementById(id);
 const dateInput = element('date');
@@ -77,8 +77,9 @@ function selectedTime() {
 }
 
 function availability(court, time) {
-  const { walkup, reservable } = court;
-  if (!time) return { bookable: reservable, walkup };
+  const { reservable } = court;
+  if (!time) return { bookable: reservable, walkup: court.walkup };
+  const walkup = walkupCapacityAtTime(court, time.minute);
   if (!reservable) return { bookable: 0, walkup };
   if (time.past) return { bookable: 0, walkup, note: 'This start time has passed.' };
   if (!court.recId) return { bookable: null, walkup, note: 'Sign in to CourtReserve to see Goldman’s availability.' };
